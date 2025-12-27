@@ -1,0 +1,813 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ADIDAS KIOSK FINAL KIOSK</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/gsap.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/TextPlugin.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Rajdhani:wght@300;500;700&display=swap" rel="stylesheet">
+
+    <style>
+        /* --- CORE VISUALS --- */
+        :root { --cyan: #00f3ff; --blue: #0066ff; --dark: #050505; }
+        body { background-color: var(--dark); color: white; font-family: 'Rajdhani', sans-serif; overflow: hidden; height: 100vh; width: 100vw; user-select: none; }
+        
+        #bg-canvas { position: fixed; inset: 0; z-index: 0; opacity: 0.3; }
+
+        /* FONTS */
+        .brand-font { font-family: 'Orbitron', sans-serif; letter-spacing: 0.1em; }
+
+        /* VIEW CONTROLLER */
+        .view-section {
+            position: absolute; inset: 0;
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            opacity: 0; visibility: hidden; pointer-events: none; z-index: 10;
+        }
+        .view-section.active { opacity: 1; visibility: visible; pointer-events: all; z-index: 20; }
+
+        /* BOOT SCREEN */
+        #boot-screen { position: fixed; inset: 0; background: black; z-index: 100; display: flex; align-items: center; justify-content: center; flex-direction: column; }
+
+        /* INTRO ELEMENTS */
+        .feature-card {
+            background: rgba(255, 255, 255, 0.03); border: 1px solid rgba(255, 255, 255, 0.1);
+            padding: 20px; border-radius: 12px; backdrop-filter: blur(5px);
+            transition: all 0.3s ease; transform: translateY(20px); opacity: 0;
+        }
+        .feature-card:hover { border-color: var(--cyan); background: rgba(0, 243, 255, 0.05); transform: translateY(-5px); }
+
+        .marquee-container { overflow: hidden; white-space: nowrap; position: absolute; bottom: 0; width: 100%; background: black; border-top: 1px solid #333; padding: 10px 0; }
+        .marquee-content { display: inline-block; animation: scroll 30s linear infinite; font-family: monospace; color: #555; font-size: 12px; }
+        @keyframes scroll { 0% { transform: translateX(0); } 100% { transform: translateX(-50%); } }
+
+        /* SCANNER */
+        .scan-frame {
+            position: relative; width: auto; height: 60vh; aspect-ratio: 9/16;
+            border: 1px solid rgba(0, 243, 255, 0.3); background: #000; overflow: hidden;
+            box-shadow: 0 0 50px rgba(0, 243, 255, 0.1);
+        }
+        #webcam { width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); }
+
+        /* BUTTONS */
+        .btn-option {
+            background: rgba(255, 255, 255, 0.03); border: 1px solid rgba(255, 255, 255, 0.1);
+            padding: 24px; width: 320px; margin: 8px; border-radius: 4px;
+            font-size: 1.2rem; font-weight: bold; cursor: pointer; transition: 0.2s;
+            display: flex; align-items: center; justify-content: space-between; text-transform: uppercase;
+        }
+        .btn-option:hover { background: rgba(0, 243, 255, 0.1); border-color: var(--cyan); padding-left: 30px; }
+        .btn-option:active { background: var(--cyan); color: black; }
+
+        /* NUMPAD */
+        .num-btn { background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1); height: 70px; font-size: 1.5rem; color: white; border-radius: 4px; transition: 0.1s; }
+        .num-btn:active { background: var(--cyan); color: black; }
+
+        /* LOG BOX */
+        .log-box {
+            font-family: 'Courier New', monospace; font-size: 12px; color: var(--cyan);
+            text-shadow: 0 0 5px var(--cyan); opacity: 0.7; text-align: left;
+            width: 300px; height: 150px; overflow: hidden; border-left: 2px solid var(--cyan);
+            padding-left: 10px;
+        }
+
+        /* --- FIXED SHOE CARD STYLES --- */
+        .shoe-card {
+            background: linear-gradient(180deg, #111, #0a0a0a);
+            border: 1px solid #333; border-radius: 16px; width: 260px; padding: 15px; text-align: center;
+            transform: translateY(20px); opacity: 0; transition: transform 0.3s ease;
+            position: relative; display: flex; flex-direction: column; justify-content: space-between;
+            height: 380px; /* Fixed height for alignment */
+        }
+        .shoe-card.highlight {
+            border: 2px solid var(--cyan); box-shadow: 0 0 50px rgba(0, 243, 255, 0.1);
+            transform: scale(1.1) translateY(0); z-index: 30; height: 420px; background: linear-gradient(180deg, #1a1a1a, #000);
+        }
+        
+        /* Image Container that fixes the overlap issue */
+        .shoe-img-box {
+            width: 100%; height: 180px; 
+            background: white; /* Clean background for product shots */
+            border-radius: 12px; overflow: hidden; 
+            display: flex; align-items: center; justify-content: center;
+            margin-bottom: 15px; position: relative;
+        }
+        .highlight .shoe-img-box { height: 220px; } /* Taller image for center card */
+        
+        .shoe-img-box img {
+            width: 90%; height: auto; object-fit: contain;
+            mix-blend-mode: multiply; /* Blends white bg if image is slightly off-white */
+        }
+
+    </style>
+</head>
+<body>
+
+    <canvas id="bg-canvas"></canvas>
+
+    <div id="boot-screen">
+        <div class="text-cyan-400 font-mono text-xs tracking-widest mb-4">ADIDAS KIOSK BIOS V.4.1</div>
+        <div class="w-64 h-1 bg-gray-900 rounded overflow-hidden">
+            <div id="boot-bar" class="h-full bg-cyan-400 w-0"></div>
+        </div>
+        <div id="boot-text" class="mt-2 text-gray-500 font-mono text-[10px]">INITIALIZING KERNEL...</div>
+    </div>
+
+    <header class="fixed top-0 w-full p-8 z-50 flex justify-between items-center pointer-events-none">
+        <div class="brand-font text-2xl text-white tracking-widest drop-shadow-lg">ADIDAS <span class="text-cyan-400">KIOSK</span></div>
+        <div class="text-[10px] font-mono text-cyan-400 opacity-80 text-right">
+            <div>UNIT: KIOSK-01</div>
+            <div>STATUS: <span class="animate-pulse text-green-400">ONLINE</span></div>
+        </div>
+    </header>
+
+    <div id="view-1" class="view-section active">
+        <div class="text-center mb-10 relative z-10">
+            <h1 id="hero-title" class="text-6xl md:text-8xl font-black tracking-tighter text-white mb-2 leading-none opacity-0 translate-y-10">
+                DEFINE YOUR<br><span class="text-transparent" style="-webkit-text-stroke: 1px #00f3ff;">LIMITS</span>
+            </h1>
+            <p id="hero-sub" class="text-gray-400 tracking-[0.5em] text-sm mt-4 opacity-0 translate-y-10">ADVANCED BIOMETRIC ANALYSIS</p>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-6 w-full max-w-5xl px-8 mb-16">
+            <div class="feature-card group cursor-default">
+                <div class="flex items-center gap-4 mb-3">
+                    <div class="w-10 h-10 rounded-full bg-cyan-900/30 flex items-center justify-center border border-cyan-500/30 group-hover:bg-cyan-500 group-hover:text-black"><i class="fas fa-expand-alt"></i></div>
+                    <h3 class="font-bold text-white brand-font">3D SCAN</h3>
+                </div>
+                <p class="text-gray-400 text-xs">Precision sensors analyze structure.</p>
+            </div>
+            <div class="feature-card group cursor-default" style="transition-delay: 100ms;">
+                <div class="flex items-center gap-4 mb-3">
+                    <div class="w-10 h-10 rounded-full bg-purple-900/30 flex items-center justify-center border border-purple-500/30 group-hover:bg-purple-500 group-hover:text-white"><i class="fas fa-microchip"></i></div>
+                    <h3 class="font-bold text-white brand-font">AI MATCH</h3>
+                </div>
+                <p class="text-gray-400 text-xs">Neural network performance matching.</p>
+            </div>
+            <div class="feature-card group cursor-default" style="transition-delay: 200ms;">
+                <div class="flex items-center gap-4 mb-3">
+                    <div class="w-10 h-10 rounded-full bg-blue-900/30 flex items-center justify-center border border-blue-500/30 group-hover:bg-blue-500 group-hover:text-white"><i class="fas fa-shield-alt"></i></div>
+                    <h3 class="font-bold text-white brand-font">SAFE GUARD</h3>
+                </div>
+                <p class="text-gray-400 text-xs">Impact zone calculation.</p>
+            </div>
+        </div>
+
+        <div id="hero-btn" class="opacity-0">
+            <button onclick="flow.start()" class="group relative px-16 py-5 bg-cyan-500 text-black font-bold tracking-widest brand-font hover:bg-white transition-colors shadow-[0_0_30px_rgba(0,243,255,0.4)]">
+                INITIALIZE SYSTEM
+            </button>
+        </div>
+        
+        <div class="marquee-container"><div class="marquee-content">SYSTEM READY /// CONNECTED TO CLOUD DATABASE V4.2 /// SENSORS CALIBRATED /// WAITING FOR USER INPUT /// BIOMETRICS ENGINE STANDBY ///</div></div>
+    </div>
+
+    <div id="view-calibration" class="view-section">
+        <h2 class="text-3xl font-bold mb-4 brand-font">SYSTEM CALIBRATION</h2>
+        <p class="text-gray-400 mb-6 text-sm">Please have a person with known height stand in front of the camera</p>
+        <div class="scan-frame relative mb-4">
+            <video id="calibration-webcam" autoplay playsinline muted></video>
+            <div class="absolute top-4 left-4 bg-black/80 px-3 py-2 border border-yellow-400/50">
+                <div class="text-[10px] text-yellow-400">CALIBRATION MODE</div>
+                <div class="text-sm font-mono text-white"><span id="calibration-status">Waiting for person...</span></div>
+            </div>
+        </div>
+        <div class="w-[300px]">
+            <h3 class="text-lg font-bold mb-2">Enter Known Height (CM)</h3>
+            <div class="w-full h-16 border-b-2 border-cyan-500 mb-4 flex items-end justify-end px-2 text-4xl font-mono">
+                <span id="calibration-height-display" class="text-white"></span><span class="text-lg text-cyan-500 mb-1 ml-2">CM</span>
+            </div>
+            <div class="grid grid-cols-3 gap-2 mb-4">
+                <button class="num-btn" onclick="calibrationNumpad(1)">1</button><button class="num-btn" onclick="calibrationNumpad(2)">2</button><button class="num-btn" onclick="calibrationNumpad(3)">3</button>
+                <button class="num-btn" onclick="calibrationNumpad(4)">4</button><button class="num-btn" onclick="calibrationNumpad(5)">5</button><button class="num-btn" onclick="calibrationNumpad(6)">6</button>
+                <button class="num-btn" onclick="calibrationNumpad(7)">7</button><button class="num-btn" onclick="calibrationNumpad(8)">8</button><button class="num-btn" onclick="calibrationNumpad(9)">9</button>
+                <button class="num-btn text-red-400" onclick="calibrationNumpad('C')">CLR</button>
+                <button class="num-btn" onclick="calibrationNumpad(0)">0</button>
+                <button class="num-btn bg-cyan-900/50 border-cyan-500 text-cyan-400" onclick="flow.confirmCalibration()">SET</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="view-2" class="view-section">
+        <div class="scan-frame relative">
+            <video id="webcam" autoplay playsinline muted></video>
+            <canvas id="canvas-overlay" style="position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none;"></canvas>
+            <div id="scan-bar" class="absolute top-0 w-full h-1 bg-cyan-400 shadow-[0_0_20px_#00f3ff] opacity-0"></div>
+            <div class="absolute bottom-4 left-4 bg-black/60 px-3 py-1 border border-cyan-400/30">
+                <div class="text-[10px] text-gray-400">HEIGHT DETECTED</div>
+                <div class="text-2xl font-mono font-bold text-white"><span id="live-height">---</span> <span class="text-sm text-cyan-400">CM</span></div>
+            </div>
+        </div>
+        <div class="mt-4 font-mono text-xs text-cyan-400 animate-pulse">KEEP BODY WITHIN FRAME</div>
+    </div>
+
+    <div id="view-3" class="view-section">
+        <h2 class="text-3xl font-bold mb-8 brand-font">BIOMETRICS: GENDER</h2>
+        <div class="flex flex-col gap-2">
+            <button onclick="flow.setGender('Male')" class="btn-option"><div>MALE</div><i class="fas fa-mars text-blue-400"></i></button>
+            <button onclick="flow.setGender('Female')" class="btn-option"><div>FEMALE</div><i class="fas fa-venus text-pink-400"></i></button>
+        </div>
+    </div>
+
+    <div id="view-4" class="view-section">
+        <h2 class="text-3xl font-bold mb-2 brand-font">INPUT WEIGHT</h2>
+        <div class="w-[300px] h-16 border-b-2 border-cyan-500 mb-8 flex items-end justify-end px-2 text-4xl font-mono">
+            <span id="weight-display" class="text-white"></span><span class="text-lg text-cyan-500 mb-1 ml-2">KG</span>
+        </div>
+        <div class="grid grid-cols-3 gap-2 w-[300px]">
+            <button class="num-btn" onclick="numpad(1)">1</button><button class="num-btn" onclick="numpad(2)">2</button><button class="num-btn" onclick="numpad(3)">3</button>
+            <button class="num-btn" onclick="numpad(4)">4</button><button class="num-btn" onclick="numpad(5)">5</button><button class="num-btn" onclick="numpad(6)">6</button>
+            <button class="num-btn" onclick="numpad(7)">7</button><button class="num-btn" onclick="numpad(8)">8</button><button class="num-btn" onclick="numpad(9)">9</button>
+            <button class="num-btn text-red-400" onclick="numpad('C')">CLR</button>
+            <button class="num-btn" onclick="numpad(0)">0</button>
+            <button class="num-btn bg-cyan-900/50 border-cyan-500 text-cyan-400" onclick="flow.confirmWeight()">ENT</button>
+        </div>
+    </div>
+
+    <div id="view-5" class="view-section">
+        <h2 class="text-3xl font-bold mb-8 brand-font">PRIMARY ACTIVITY</h2>
+        <p class="text-gray-400 mb-6 text-sm">What will you mainly use the product for?</p>
+        <div class="flex flex-col gap-2">
+            <button onclick="flow.setActivity('Running')" class="btn-option"><div>RUNNING</div><i class="fas fa-running text-gray-400"></i></button>
+            <button onclick="flow.setActivity('Gym/Training')" class="btn-option"><div>GYM / TRAINING</div><i class="fas fa-dumbbell text-gray-400"></i></button>
+            <button onclick="flow.setActivity('Walking')" class="btn-option"><div>WALKING</div><i class="fas fa-walking text-gray-400"></i></button>
+            <button onclick="flow.setActivity('Outdoor')" class="btn-option"><div>OUTDOOR</div><i class="fas fa-mountain text-gray-400"></i></button>
+            <button onclick="flow.setActivity('Casual')" class="btn-option"><div>CASUAL</div><i class="fas fa-tshirt text-gray-400"></i></button>
+        </div>
+    </div>
+
+    <div id="view-5a" class="view-section">
+        <h2 class="text-3xl font-bold mb-8 brand-font">RUNNING SURFACE</h2>
+        <p class="text-gray-400 mb-6 text-sm">Where do you usually run?</p>
+        <div class="flex flex-col gap-2">
+            <button onclick="flow.setSurface('Road')" class="btn-option"><div>ROAD</div><i class="fas fa-road text-gray-400"></i></button>
+            <button onclick="flow.setSurface('Track')" class="btn-option"><div>TRACK</div><i class="fas fa-circle text-gray-400"></i></button>
+            <button onclick="flow.setSurface('Treadmill')" class="btn-option"><div>TREADMILL</div><i class="fas fa-running text-gray-400"></i></button>
+        </div>
+    </div>
+
+    <div id="view-5b" class="view-section">
+        <h2 class="text-3xl font-bold mb-8 brand-font" id="comfort-title">COMFORT PREFERENCE</h2>
+        <p class="text-gray-400 mb-6 text-sm" id="comfort-subtitle">What do you prefer?</p>
+        <div class="flex flex-col gap-2" id="comfort-options">
+            <button onclick="flow.setComfort('Lightweight Speed')" class="btn-option"><div>LIGHTWEIGHT SPEED</div><i class="fas fa-bolt text-gray-400"></i></button>
+            <button onclick="flow.setComfort('Balanced Comfort')" class="btn-option"><div>BALANCED COMFORT</div><i class="fas fa-balance-scale text-gray-400"></i></button>
+        </div>
+    </div>
+
+    <div id="view-6" class="view-section">
+        <h2 class="text-3xl font-bold mb-8 brand-font">USAGE FREQUENCY</h2>
+        <p class="text-gray-400 mb-6 text-sm">How frequently will you use it?</p>
+        <div class="flex flex-col gap-2">
+            <button onclick="flow.setUsage('Daily')" class="btn-option"><div>DAILY</div><i class="fas fa-calendar-day text-gray-400"></i></button>
+            <button onclick="flow.setUsage('3-4 times a week')" class="btn-option"><div>3-4 TIMES A WEEK</div><i class="fas fa-calendar-week text-gray-400"></i></button>
+            <button onclick="flow.setUsage('Occasionally')" class="btn-option"><div>OCCASIONALLY</div><i class="fas fa-calendar text-gray-400"></i></button>
+        </div>
+    </div>
+
+    <div id="view-6a" class="view-section">
+        <h2 class="text-3xl font-bold mb-8 brand-font">STYLE PREFERENCE</h2>
+        <p class="text-gray-400 mb-6 text-sm">Which style do you prefer?</p>
+        <div class="flex flex-col gap-2">
+            <button onclick="flow.setStyle('Sporty')" class="btn-option"><div>SPORTY</div><i class="fas fa-futbol text-gray-400"></i></button>
+            <button onclick="flow.setStyle('Minimal')" class="btn-option"><div>MINIMAL</div><i class="fas fa-minus text-gray-400"></i></button>
+            <button onclick="flow.setStyle('Streetwear')" class="btn-option"><div>STREETWEAR</div><i class="fas fa-tshirt text-gray-400"></i></button>
+        </div>
+    </div>
+
+    <div id="view-6b" class="view-section">
+        <h2 class="text-3xl font-bold mb-8 brand-font">BUDGET RANGE</h2>
+        <p class="text-gray-400 mb-6 text-sm">What is your budget range?</p>
+        <div class="flex flex-col gap-2">
+            <button onclick="flow.setBudget('Low')" class="btn-option"><div>LOW</div><i class="fas fa-dollar-sign text-gray-400"></i></button>
+            <button onclick="flow.setBudget('Mid')" class="btn-option"><div>MID</div><i class="fas fa-dollar-sign text-gray-400"></i><i class="fas fa-dollar-sign text-gray-400"></i></button>
+            <button onclick="flow.setBudget('High')" class="btn-option"><div>HIGH</div><i class="fas fa-dollar-sign text-gray-400"></i><i class="fas fa-dollar-sign text-gray-400"></i><i class="fas fa-dollar-sign text-gray-400"></i></button>
+        </div>
+    </div>
+
+    <div id="view-7" class="view-section">
+        <div class="relative mb-8">
+            <div class="w-24 h-24 border-t-4 border-cyan-400 rounded-full animate-spin"></div>
+            <div class="absolute inset-0 flex items-center justify-center font-bold text-xs tracking-widest animate-pulse">AI</div>
+        </div>
+        <h3 class="text-xl font-bold mb-4">PROCESSING DATA</h3>
+        <div class="log-box" id="system-log"></div>
+    </div>
+
+    <div id="view-8" class="view-section">
+        <div class="w-full max-w-6xl px-4 flex flex-col items-center">
+            
+            <div class="w-full max-w-2xl bg-cyan-900/10 border border-cyan-500/30 p-4 rounded-lg mb-8 text-center backdrop-blur-sm">
+                <div class="text-[10px] font-mono text-cyan-400 tracking-widest mb-2">AI MATCH ANALYSIS</div>
+                <p id="ai-text" class="text-sm font-light leading-relaxed text-gray-300"></p>
+            </div>
+
+            <div class="flex items-end justify-center gap-4 perspective-1000">
+                
+                <div id="card-2" class="shoe-card">
+                    <div class="text-[10px] text-gray-500 tracking-widest mb-2">RUNNER UP</div>
+                    <div class="shoe-img-box">
+                        <i class="fas fa-shoe-prints text-5xl text-gray-300"></i>
+                    </div>
+                    <div>
+                        <h3 class="font-bold text-lg">HyperSpeed 4</h3>
+                        <div class="text-cyan-400 font-mono mt-1">$130</div>
+                    </div>
+                </div>
+
+                <div id="card-1" class="shoe-card highlight">
+                    <div class="absolute top-0 left-0 bg-cyan-500 text-black text-[10px] font-bold px-3 py-1 z-10 rounded-br">98% MATCH</div>
+                    <div class="shoe-img-box">
+                        <img src="https://assets.adidas.com/images/h_840,f_auto,q_auto,fl_lossy,c_fill,g_auto/09c5ea6df1bd4be6baaaac5e003e7047_9366/Forum_Low_Shoes_White_FY7756_01_standard.jpg">
+                    </div>
+                    <div class="px-2">
+                        <h3 class="font-bold text-2xl brand-font">TITAN X-GEN</h3>
+                        <div class="text-xs text-gray-400 mt-1 mb-4" id="shoe-tagline">Max Cushioning • High Stability</div>
+                        <button onclick="location.reload()" class="w-full py-3 bg-white text-black font-bold text-sm tracking-widest hover:bg-cyan-400 transition-colors rounded">
+                            TRY ON NOW
+                        </button>
+                    </div>
+                </div>
+
+                <div id="card-3" class="shoe-card">
+                    <div class="text-[10px] text-gray-500 tracking-widest mb-2">VALUE PICK</div>
+                    <div class="shoe-img-box">
+                        <i class="fas fa-shoe-prints text-5xl text-gray-300"></i>
+                    </div>
+                    <div>
+                        <h3 class="font-bold text-lg">Court Flow</h3>
+                        <div class="text-cyan-400 font-mono mt-1">$110</div>
+                    </div>
+                </div>
+
+            </div>
+        </div>
+    </div>
+
+
+    <script>
+        gsap.registerPlugin(TextPlugin);
+
+        // --- BOOT & INTRO ---
+        window.onload = () => {
+            const tl = gsap.timeline();
+            tl.to("#boot-bar", { width: "100%", duration: 2, ease: "power1.inOut" })
+              .to("#boot-text", { text: "LOADING ASSETS...", duration: 0.5 })
+              .to("#boot-text", { text: "SYSTEM READY", duration: 0.5, color: "#00f3ff" })
+              .to("#boot-screen", { y: "-100%", duration: 0.8, ease: "expo.inOut", delay: 0.2 })
+              .to("#hero-title", { opacity: 1, y: 0, duration: 1 })
+              .to("#hero-sub", { opacity: 1, y: 0, duration: 1 }, "-=0.8")
+              .to(".feature-card", { opacity: 1, y: 0, stagger: 0.2, duration: 0.8 }, "-=0.5")
+              .to("#hero-btn", { opacity: 1, duration: 0.5 });
+        };
+
+        // --- DATA & FLOW ---
+        const user = { 
+            height: 0, 
+            weight: "", 
+            gender: "", 
+            activity: "", 
+            surface: null, 
+            comfort: null, 
+            usage: "", 
+            style: "", 
+            budget: "", 
+            bmi: 0,
+            bmi_type: ""
+        };
+        const API_URL = "http://localhost:5000";
+        let heightDetectionInterval = null;
+        let calibrationHeight = "";
+        let calibrationStream = null;
+
+        // Check calibration status on page load
+        async function checkCalibration() {
+            try {
+                const response = await fetch(`${API_URL}/api/calibration/check`);
+                const data = await response.json();
+                return data.calibrated;
+            } catch (e) {
+                console.error("Error checking calibration:", e);
+                return false;
+            }
+        }
+
+        const flow = {
+            goTo: (id) => {
+                document.querySelectorAll('.view-section').forEach(el => {
+                    if(el.classList.contains('active')) {
+                        gsap.to(el, { opacity: 0, scale: 0.95, duration: 0.4, onComplete: () => el.classList.remove('active') });
+                    }
+                });
+                const next = document.getElementById(id);
+                setTimeout(() => {
+                    next.classList.add('active');
+                    gsap.fromTo(next, { opacity: 0, scale: 1.05 }, { opacity: 1, scale: 1, duration: 0.5 });
+                }, 400);
+            },
+
+            start: async () => {
+                const calibrated = await checkCalibration();
+                if (!calibrated) {
+                    flow.goTo('view-calibration');
+                    initCalibrationCamera();
+                    startCalibrationDetection();
+                } else {
+                    flow.goTo('view-2');
+                    initCamera();
+                    startHeightDetection();
+                }
+            },
+
+            confirmCalibration: async () => {
+                if (calibrationHeight.length < 2) return;
+                
+                const video = document.getElementById('calibration-webcam');
+                const canvas = document.createElement('canvas');
+                canvas.width = video.videoWidth;
+                canvas.height = video.videoHeight;
+                const ctx = canvas.getContext('2d');
+                ctx.drawImage(video, 0, 0);
+                const frameData = canvas.toDataURL('image/jpeg', 0.8);
+                
+                try {
+                    const response = await fetch(`${API_URL}/api/calibration/set`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            frame: frameData,
+                            height_cm: parseFloat(calibrationHeight)
+                        })
+                    });
+                    
+                    const data = await response.json();
+                    if (data.success) {
+                        document.getElementById('calibration-status').textContent = "Calibration saved!";
+                        document.getElementById('calibration-status').style.color = "#00ff00";
+                        if (calibrationStream) {
+                            calibrationStream.getTracks().forEach(track => track.stop());
+                        }
+                        setTimeout(() => {
+                            flow.goTo('view-2');
+                            initCamera();
+                            startHeightDetection();
+                        }, 1500);
+                    }
+                } catch (e) {
+                    console.error("Calibration error:", e);
+                    document.getElementById('calibration-status').textContent = "Error: " + e.message;
+                    document.getElementById('calibration-status').style.color = "#ff0000";
+                }
+            },
+
+            setGender: (g) => { user.gender = g; flow.goTo('view-4'); },
+            confirmWeight: () => { 
+                if(user.weight.length < 2) return; 
+                // Calculate BMI to determine comfort question
+                const hm = user.height/100;
+                user.bmi = (parseInt(user.weight) / (hm*hm)).toFixed(2);
+                user.bmi_type = flow.getBMIType(user.bmi);
+                flow.goTo('view-5'); 
+            },
+            setActivity: (a) => { 
+                user.activity = a; 
+                if(a === "Running") {
+                    flow.goTo('view-5a');
+                } else {
+                    // Update comfort question based on BMI
+                    flow.updateComfortQuestion();
+                    flow.goTo('view-5b');
+                }
+            },
+            setSurface: (s) => { 
+                user.surface = s; 
+                // Update comfort question based on BMI
+                flow.updateComfortQuestion();
+                flow.goTo('view-5b'); 
+            },
+            updateComfortQuestion: () => {
+                const titleEl = document.getElementById('comfort-title');
+                const subtitleEl = document.getElementById('comfort-subtitle');
+                const optionsEl = document.getElementById('comfort-options');
+                
+                if (user.bmi_type === "Overweight" || user.bmi_type === "Obese") {
+                    titleEl.textContent = "COMFORT PREFERENCE";
+                    subtitleEl.textContent = "You may benefit from extra support. Choose comfort preference:";
+                    optionsEl.innerHTML = `
+                        <button onclick="flow.setComfort('Maximum Cushioning')" class="btn-option"><div>MAXIMUM CUSHIONING</div><i class="fas fa-couch text-gray-400"></i></button>
+                        <button onclick="flow.setComfort('Balanced Support')" class="btn-option"><div>BALANCED SUPPORT</div><i class="fas fa-balance-scale text-gray-400"></i></button>
+                    `;
+                } else {
+                    titleEl.textContent = "COMFORT PREFERENCE";
+                    subtitleEl.textContent = "What do you prefer?";
+                    optionsEl.innerHTML = `
+                        <button onclick="flow.setComfort('Lightweight Speed')" class="btn-option"><div>LIGHTWEIGHT SPEED</div><i class="fas fa-bolt text-gray-400"></i></button>
+                        <button onclick="flow.setComfort('Balanced Comfort')" class="btn-option"><div>BALANCED COMFORT</div><i class="fas fa-balance-scale text-gray-400"></i></button>
+                    `;
+                }
+            },
+            setComfort: (c) => { 
+                user.comfort = c; 
+                flow.goTo('view-6'); 
+            },
+            setUsage: (u) => { 
+                user.usage = u; 
+                flow.goTo('view-6a'); 
+            },
+            setStyle: (s) => { 
+                user.style = s; 
+                flow.goTo('view-6b'); 
+            },
+            setBudget: (b) => { 
+                user.budget = b; 
+                flow.runLog(); 
+            },
+            getBMIType: (b) => {
+                if (b < 18.5) return "Underweight";
+                if (b <= 22.9) return "Normal";
+                if (b <= 24.9) return "Overweight";
+                return "Obese";
+            },
+
+            runLog: () => {
+                flow.goTo('view-7');
+                const log = document.getElementById('system-log');
+                const msgs = [
+                    `> INITIALIZING AI MODEL...`, 
+                    `> PARSING: ${user.height}CM / ${user.weight}KG`,
+                    `> BMI: ${user.bmi} (${user.bmi_type})`,
+                    `> ACTIVITY: ${user.activity.toUpperCase()}`,
+                    `> ANALYZING PREFERENCES...`, 
+                    `> CALCULATING RECOMMENDATIONS...`,
+                    `> MATCH FOUND.`
+                ];
+                let delay = 0;
+                msgs.forEach((msg, i) => {
+                    delay += (i===0) ? 500 : 600;
+                    setTimeout(() => {
+                        const p = document.createElement('div'); p.innerText = msg;
+                        log.appendChild(p); log.scrollTop = log.scrollHeight;
+                    }, delay);
+                });
+                setTimeout(flow.calc, delay + 800);
+            },
+
+            calc: async () => {
+                try {
+                    const response = await fetch(`${API_URL}/api/recommend`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            height: user.height,
+                            weight: parseInt(user.weight),
+                            activity: user.activity,
+                            surface: user.surface,
+                            comfort: user.comfort,
+                            usage: user.usage,
+                            style: user.style,
+                            budget: user.budget
+                        })
+                    });
+                    
+                    const data = await response.json();
+                    if (data.error) {
+                        console.error("Recommendation error:", data.error);
+                        flow.final({ error: data.error });
+                    } else {
+                        flow.final(data);
+                    }
+                } catch (e) {
+                    console.error("API error:", e);
+                    flow.final({ error: "Failed to get recommendations" });
+                }
+            },
+
+            final: (recommendation) => {
+                flow.goTo('view-8');
+                
+                if (recommendation && !recommendation.error && recommendation.best_match) {
+                    const best = recommendation.best_match;
+                    let text = `Height: ${recommendation.height}cm | Weight: ${recommendation.weight}kg | BMI: ${recommendation.bmi} (${recommendation.bmi_type}). `;
+                    text += `Based on your preferences, we found ${recommendation.total_products || 'multiple'} matching products.`;
+                    
+                    // Update main card (card-1) - best match
+                    const mainCard = document.getElementById('card-1');
+                    const mainTitle = mainCard.querySelector('h3');
+                    const mainImg = mainCard.querySelector('.shoe-img-box img');
+                    const mainImgBox = mainCard.querySelector('.shoe-img-box');
+                    const priceEl = mainCard.querySelector('.text-cyan-400');
+                    
+                    if (mainTitle) mainTitle.textContent = best.name;
+                    if (mainImg && best.image) {
+                        mainImg.src = best.image;
+                        mainImg.style.display = 'block';
+                    } else if (mainImgBox && best.image) {
+                        mainImgBox.innerHTML = `<img src="${best.image}" style="width: 90%; height: auto; object-fit: contain;">`;
+                    }
+                    if (priceEl) {
+                        let priceText = `$${best.price}`;
+                        if (best.original_price && best.original_price > best.price) {
+                            priceText += ` <span class="line-through text-gray-500 text-sm">$${best.original_price}</span>`;
+                        }
+                        priceEl.innerHTML = priceText;
+                    }
+                    document.getElementById('shoe-tagline').innerText = best.description || 'Best Match';
+                    
+                    // Update card-2 - first alternative
+                    if (recommendation.alternatives && recommendation.alternatives[0]) {
+                        const alt1 = recommendation.alternatives[0];
+                        const card2 = document.getElementById('card-2');
+                        const title2 = card2.querySelector('h3');
+                        const price2 = card2.querySelector('.text-cyan-400');
+                        const imgBox2 = card2.querySelector('.shoe-img-box');
+                        
+                        if (title2) title2.textContent = alt1.name;
+                        if (price2) price2.textContent = `$${alt1.price}`;
+                        if (imgBox2 && alt1.image) {
+                            imgBox2.innerHTML = `<img src="${alt1.image}" style="width: 90%; height: auto; object-fit: contain;">`;
+                        }
+                    }
+                    
+                    // Update card-3 - second alternative
+                    if (recommendation.alternatives && recommendation.alternatives[1]) {
+                        const alt2 = recommendation.alternatives[1];
+                        const card3 = document.getElementById('card-3');
+                        const title3 = card3.querySelector('h3');
+                        const price3 = card3.querySelector('.text-cyan-400');
+                        const imgBox3 = card3.querySelector('.shoe-img-box');
+                        
+                        if (title3) title3.textContent = alt2.name;
+                        if (price3) price3.textContent = `$${alt2.price}`;
+                        if (imgBox3 && alt2.image) {
+                            imgBox3.innerHTML = `<img src="${alt2.image}" style="width: 90%; height: auto; object-fit: contain;">`;
+                        }
+                    }
+                    
+                    gsap.to("#ai-text", { text: text, duration: 2, delay: 0.5 });
+                } else {
+                    let text = `Detected BMI ${user.bmi} (${user.bmi_type}). `;
+                    text += recommendation?.error || "Processing your preferences...";
+                    gsap.to("#ai-text", { text: text, duration: 2, delay: 0.5 });
+                }
+                
+                gsap.to("#card-2", { opacity: 1, y: 0, duration: 0.8, delay: 0.8 });
+                gsap.to("#card-1", { opacity: 1, y: 0, scale: 1.1, duration: 0.8, delay: 1, ease: "back.out(1.7)" });
+                gsap.to("#card-3", { opacity: 1, y: 0, duration: 0.8, delay: 1.2 });
+            }
+        };
+
+        function numpad(n) {
+            const disp = document.getElementById('weight-display');
+            if(n === 'C') user.weight = "";
+            else if (user.weight.length < 3) user.weight += n;
+            disp.innerText = user.weight;
+        }
+
+        function calibrationNumpad(n) {
+            const disp = document.getElementById('calibration-height-display');
+            if(n === 'C') calibrationHeight = "";
+            else if (calibrationHeight.length < 3) calibrationHeight += n;
+            disp.innerText = calibrationHeight;
+        }
+
+        async function initCamera() {
+            try {
+                const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" } });
+                document.getElementById('webcam').srcObject = stream;
+            } catch(e) {
+                console.error("Camera error:", e);
+            }
+        }
+
+        async function initCalibrationCamera() {
+            try {
+                calibrationStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" } });
+                document.getElementById('calibration-webcam').srcObject = calibrationStream;
+            } catch(e) {
+                console.error("Calibration camera error:", e);
+            }
+        }
+
+        function startCalibrationDetection() {
+            const video = document.getElementById('calibration-webcam');
+            const statusEl = document.getElementById('calibration-status');
+            
+            const checkInterval = setInterval(async () => {
+                if (video.readyState === video.HAVE_ENOUGH_DATA) {
+                    const canvas = document.createElement('canvas');
+                    canvas.width = video.videoWidth;
+                    canvas.height = video.videoHeight;
+                    const ctx = canvas.getContext('2d');
+                    ctx.drawImage(video, 0, 0);
+                    const frameData = canvas.toDataURL('image/jpeg', 0.8);
+                    
+                    try {
+                        const response = await fetch(`${API_URL}/api/height/detect`, {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ frame: frameData })
+                        });
+                        const data = await response.json();
+                        
+                        if (data.detected) {
+                            statusEl.textContent = "Person detected - Enter height";
+                            statusEl.style.color = "#00ff00";
+                        } else {
+                            statusEl.textContent = "Waiting for person...";
+                            statusEl.style.color = "#ffff00";
+                        }
+                    } catch (e) {
+                        // Ignore errors during calibration check
+                    }
+                }
+            }, 500);
+        }
+
+        function startHeightDetection() {
+            const video = document.getElementById('webcam');
+            const canvas = document.getElementById('canvas-overlay');
+            const ctx = canvas.getContext('2d');
+            canvas.width = video.videoWidth || 640;
+            canvas.height = video.videoHeight || 480;
+            
+            gsap.to("#scan-bar", { opacity: 1, duration: 0.5 });
+            gsap.fromTo("#scan-bar", { top: "0%" }, { top: "100%", duration: 2, repeat: 2, yoyo: true, ease: "linear" });
+            
+            let stableHeight = null;
+            let heightCount = 0;
+            
+            heightDetectionInterval = setInterval(async () => {
+                if (video.readyState === video.HAVE_ENOUGH_DATA) {
+                    const captureCanvas = document.createElement('canvas');
+                    captureCanvas.width = video.videoWidth;
+                    captureCanvas.height = video.videoHeight;
+                    const captureCtx = captureCanvas.getContext('2d');
+                    captureCtx.drawImage(video, 0, 0);
+                    const frameData = captureCanvas.toDataURL('image/jpeg', 0.8);
+                    
+                    try {
+                        const response = await fetch(`${API_URL}/api/height/detect`, {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ frame: frameData })
+                        });
+                        const data = await response.json();
+                        
+                        if (data.detected) {
+                            const height = data.height_cm;
+                            document.getElementById('live-height').innerText = height;
+                            
+                            // Stabilize reading - require 3 consistent readings
+                            if (stableHeight === null || Math.abs(height - stableHeight) < 5) {
+                                heightCount++;
+                                if (heightCount >= 3) {
+                                    stableHeight = height;
+                                    user.height = height;
+                                    document.getElementById('live-height').style.color = "#00f3ff";
+                                }
+                            } else {
+                                heightCount = 1;
+                                stableHeight = height;
+                            }
+                        } else {
+                            document.getElementById('live-height').innerText = "---";
+                            document.getElementById('live-height').style.color = "#ffffff";
+                            stableHeight = null;
+                            heightCount = 0;
+                        }
+                    } catch (e) {
+                        console.error("Height detection error:", e);
+                    }
+                }
+            }, 200);
+            
+            // Auto-advance after stable reading
+            setTimeout(() => {
+                if (user.height > 0) {
+                    clearInterval(heightDetectionInterval);
+                    setTimeout(() => flow.goTo('view-3'), 1500);
+                }
+            }, 5000);
+        }
+
+        // --- 3D BG ---
+        const scene = new THREE.Scene();
+        const camera = new THREE.PerspectiveCamera(75, window.innerWidth/window.innerHeight, 0.1, 1000);
+        const renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('bg-canvas'), alpha: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        camera.position.z = 5;
+        const geo = new THREE.BufferGeometry();
+        const pos = new Float32Array(1500 * 3);
+        for(let i=0; i<1500*3; i++) pos[i] = (Math.random()-0.5)*15;
+        geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+        const mat = new THREE.PointsMaterial({ size: 0.02, color: 0x00f3ff, transparent: true, opacity: 0.4 });
+        const mesh = new THREE.Points(geo, mat);
+        scene.add(mesh);
+        function animate() { requestAnimationFrame(animate); mesh.rotation.y += 0.001; renderer.render(scene, camera); }
+        animate();
+    </script>
+</body>
+</html>
